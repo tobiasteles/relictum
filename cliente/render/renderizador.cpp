@@ -8,18 +8,56 @@ namespace {
 
 struct Vertice {
     float x, y, z;
+    float nx, ny, nz;
     D3DCOLOR cor;
 };
 
+using Cena = std::vector<Vertice>;
+
+// Face plana: os quatro cantos em volta, todos com a mesma normal.
+void adicionarFace(Cena& cena, const float (&p)[4][3], float nx, float ny, float nz,
+                   D3DCOLOR cor) {
+    for (int i : { 0, 1, 2, 0, 2, 3 })
+        cena.push_back({ p[i][0], p[i][1], p[i][2], nx, ny, nz, cor });
+}
+
+// Bloco apoiado no chão (sem a face de baixo, que nunca aparece).
+void adicionarBloco(Cena& cena, float x0, float z0, float x1, float z1, float h,
+                    D3DCOLOR cor) {
+    const float topo[4][3]   = { { x0, h, z0 }, { x0, h, z1 }, { x1, h, z1 }, { x1, h, z0 } };
+    const float frente[4][3] = { { x0, 0, z0 }, { x0, h, z0 }, { x1, h, z0 }, { x1, 0, z0 } };
+    const float fundo[4][3]  = { { x1, 0, z1 }, { x1, h, z1 }, { x0, h, z1 }, { x0, 0, z1 } };
+    const float esq[4][3]    = { { x0, 0, z1 }, { x0, h, z1 }, { x0, h, z0 }, { x0, 0, z0 } };
+    const float dir[4][3]    = { { x1, 0, z0 }, { x1, h, z0 }, { x1, h, z1 }, { x1, 0, z1 } };
+    adicionarFace(cena, topo, 0, 1, 0, cor);
+    adicionarFace(cena, frente, 0, 0, -1, cor);
+    adicionarFace(cena, fundo, 0, 0, 1, cor);
+    adicionarFace(cena, esq, -1, 0, 0, cor);
+    adicionarFace(cena, dir, 1, 0, 0, cor);
+}
+
 const char* const CODIGO_SHADER = R"(
-struct Dados {
+struct Entrada {
+    float4 posicao : POSITION;
+    float3 normal  : NORMAL;
+    float4 cor     : COLOR0;
+};
+struct Saida {
     float4 posicao : POSITION;
     float4 cor     : COLOR0;
 };
 row_major float4x4 visaoProjecao : register(c0);
-Dados vertice(Dados entrada) {
-    entrada.posicao = mul(entrada.posicao, visaoProjecao);
-    return entrada;
+Saida vertice(Entrada entrada) {
+    // direção de onde vem a luz, cor do sol poeirento e luz ambiente
+    const float3 direcao = normalize(float3(0.4, 0.8, -0.5));
+    const float3 sol = float3(0.95, 0.85, 0.70);
+    const float3 ambiente = float3(0.55, 0.55, 0.62);
+
+    Saida saida;
+    saida.posicao = mul(entrada.posicao, visaoProjecao);
+    const float incidencia = saturate(dot(entrada.normal, direcao));
+    saida.cor = float4(entrada.cor.rgb * (ambiente + sol * incidencia), 1.0);
+    return saida;
 }
 float4 pixel(float4 cor : COLOR0) : COLOR0 { return cor; }
 )";
@@ -76,13 +114,14 @@ bool Renderizador::criarCena() {
 
     const D3DVERTEXELEMENT9 elementos[] = {
         { 0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
-        { 0, 12, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_COLOR, 0 },
+        { 0, 12, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_NORMAL, 0 },
+        { 0, 24, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_COLOR, 0 },
         D3DDECL_END()
     };
     if (FAILED(dispositivo_->CreateVertexDeclaration(elementos, formato_.GetAddressOf())))
         return false;
 
-    std::vector<Vertice> cena;
+    Cena cena;
 
     // chão da Fossa: 20 x 20 ladrilhos de 1 m, em dois tons de ferro oxidado
     for (int linha = 0; linha < 20; ++linha) {
@@ -91,19 +130,29 @@ bool Renderizador::criarCena() {
             const float x1 = x0 + 1.0f, z1 = z0 + 1.0f;
             const D3DCOLOR cor = (linha + coluna) % 2 == 0 ? D3DCOLOR_XRGB(0x4A, 0x3B, 0x32)
                                                            : D3DCOLOR_XRGB(0x38, 0x2D, 0x26);
-            cena.push_back({ x0, 0.0f, z0, cor });
-            cena.push_back({ x0, 0.0f, z1, cor });
-            cena.push_back({ x1, 0.0f, z1, cor });
-            cena.push_back({ x0, 0.0f, z0, cor });
-            cena.push_back({ x1, 0.0f, z1, cor });
-            cena.push_back({ x1, 0.0f, z0, cor });
+            const float ladrilho[4][3] = { { x0, 0, z0 }, { x0, 0, z1 }, { x1, 0, z1 }, { x1, 0, z0 } };
+            adicionarFace(cena, ladrilho, 0, 1, 0, cor);
         }
     }
 
+    // paredes em ruínas: blocos de 2 m com alturas diferentes nos quatro lados
+    const float alturas[10] = { 1.8f, 2.2f, 1.4f, 2.0f, 1.0f, 1.6f, 2.2f, 1.2f, 1.9f, 1.5f };
+    const D3DCOLOR ferro = D3DCOLOR_XRGB(0x6B, 0x58, 0x4A);
+    const D3DCOLOR ferrugem = D3DCOLOR_XRGB(0x8A, 0x4A, 0x2E);
+    for (int i = 0; i < 10; ++i) {
+        const float ini = -10.0f + 2.0f * i + 0.05f;  // fresta entre os blocos
+        const float fim = ini + 1.9f;
+        const D3DCOLOR cor = i % 3 == 0 ? ferrugem : ferro;
+        adicionarBloco(cena, ini, 10.0f, fim, 10.6f, alturas[i], cor);
+        adicionarBloco(cena, ini, -10.6f, fim, -10.0f, alturas[(i + 3) % 10], cor);
+        adicionarBloco(cena, -10.6f, ini, -10.0f, fim, alturas[(i + 5) % 10], cor);
+        adicionarBloco(cena, 10.0f, ini, 10.6f, fim, alturas[(i + 7) % 10], cor);
+    }
+
     // triângulo em pé no centro, como referência de altura
-    cena.push_back({ 0.0f, 1.8f, 0.0f, D3DCOLOR_XRGB(0xC1, 0x57, 0x2B) });
-    cena.push_back({ 0.6f, 0.1f, 0.0f, D3DCOLOR_XRGB(0x3E, 0xD6, 0xB5) });
-    cena.push_back({ -0.6f, 0.1f, 0.0f, D3DCOLOR_XRGB(0xC7, 0x9A, 0x3B) });
+    cena.push_back({ 0.0f, 1.8f, 0.0f, 0, 1, 0, D3DCOLOR_XRGB(0xC1, 0x57, 0x2B) });
+    cena.push_back({ 0.6f, 0.1f, 0.0f, 0, 1, 0, D3DCOLOR_XRGB(0x3E, 0xD6, 0xB5) });
+    cena.push_back({ -0.6f, 0.1f, 0.0f, 0, 1, 0, D3DCOLOR_XRGB(0xC7, 0x9A, 0x3B) });
 
     totalTriangulos_ = static_cast<UINT>(cena.size() / 3);
     const UINT bytes = static_cast<UINT>(cena.size() * sizeof(Vertice));
