@@ -1,5 +1,37 @@
 #include "renderizador.h"
 
+#include <d3dcompiler.h>
+#include <cstring>
+
+namespace {
+
+struct Vertice {
+    float x, y, z;
+    D3DCOLOR cor;
+};
+
+const char* const CODIGO_SHADER = R"(
+struct Dados {
+    float4 posicao : POSITION;
+    float4 cor     : COLOR0;
+};
+Dados vertice(Dados entrada) { return entrada; }
+float4 pixel(float4 cor : COLOR0) : COLOR0 { return cor; }
+)";
+
+bool compilar(const char* funcao, const char* perfil,
+              Microsoft::WRL::ComPtr<ID3DBlob>& saida) {
+    Microsoft::WRL::ComPtr<ID3DBlob> erros;
+    const HRESULT hr = D3DCompile(CODIGO_SHADER, std::strlen(CODIGO_SHADER), nullptr,
+                                  nullptr, nullptr, funcao, perfil, 0, 0,
+                                  saida.GetAddressOf(), erros.GetAddressOf());
+    if (FAILED(hr) && erros)
+        OutputDebugStringA(static_cast<const char*>(erros->GetBufferPointer()));
+    return SUCCEEDED(hr);
+}
+
+}  // namespace
+
 bool Renderizador::iniciar(HWND janela, UINT largura, UINT altura) {
     d3d_.Attach(Direct3DCreate9(D3D_SDK_VERSION));
     if (!d3d_) return false;
@@ -21,9 +53,44 @@ bool Renderizador::iniciar(HWND janela, UINT largura, UINT altura) {
         if (SUCCEEDED(d3d_->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, janela,
                                          modo, &parametros_,
                                          dispositivo_.ReleaseAndGetAddressOf())))
-            return true;
+            return criarTriangulo();
     }
     return false;
+}
+
+// Shaders, formato e buffer MANAGED sobrevivem ao Reset: criar uma vez só.
+bool Renderizador::criarTriangulo() {
+    Microsoft::WRL::ComPtr<ID3DBlob> vs, ps;
+    if (!compilar("vertice", "vs_3_0", vs) || !compilar("pixel", "ps_3_0", ps)) return false;
+    if (FAILED(dispositivo_->CreateVertexShader(
+            static_cast<const DWORD*>(vs->GetBufferPointer()), shaderVertice_.GetAddressOf())))
+        return false;
+    if (FAILED(dispositivo_->CreatePixelShader(
+            static_cast<const DWORD*>(ps->GetBufferPointer()), shaderPixel_.GetAddressOf())))
+        return false;
+
+    const D3DVERTEXELEMENT9 elementos[] = {
+        { 0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
+        { 0, 12, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_COLOR, 0 },
+        D3DDECL_END()
+    };
+    if (FAILED(dispositivo_->CreateVertexDeclaration(elementos, formato_.GetAddressOf())))
+        return false;
+
+    const Vertice triangulo[] = {
+        {  0.0f,  0.6f, 0.5f, D3DCOLOR_XRGB(0xC1, 0x57, 0x2B) },  // ferrugem
+        {  0.5f, -0.5f, 0.5f, D3DCOLOR_XRGB(0x3E, 0xD6, 0xB5) },  // verde elétrico
+        { -0.5f, -0.5f, 0.5f, D3DCOLOR_XRGB(0xC7, 0x9A, 0x3B) },  // latão
+    };
+    if (FAILED(dispositivo_->CreateVertexBuffer(sizeof(triangulo), D3DUSAGE_WRITEONLY, 0,
+                                                D3DPOOL_MANAGED, vertices_.GetAddressOf(),
+                                                nullptr)))
+        return false;
+    void* destino = nullptr;
+    if (FAILED(vertices_->Lock(0, 0, &destino, 0))) return false;
+    std::memcpy(destino, triangulo, sizeof(triangulo));
+    vertices_->Unlock();
+    return true;
 }
 
 void Renderizador::redimensionar(UINT largura, UINT altura) {
@@ -61,6 +128,13 @@ void Renderizador::desenhar() {
     dispositivo_->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL,
                         D3DCOLOR_XRGB(0x17, 0x15, 0x12), 1.0f, 0);
     if (SUCCEEDED(dispositivo_->BeginScene())) {
+        // o Reset zera os estados, por isso são definidos a cada quadro
+        dispositivo_->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        dispositivo_->SetVertexDeclaration(formato_.Get());
+        dispositivo_->SetStreamSource(0, vertices_.Get(), 0, sizeof(Vertice));
+        dispositivo_->SetVertexShader(shaderVertice_.Get());
+        dispositivo_->SetPixelShader(shaderPixel_.Get());
+        dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST, 0, 1);
         dispositivo_->EndScene();
     }
     if (dispositivo_->Present(nullptr, nullptr, nullptr, nullptr) == D3DERR_DEVICELOST)
