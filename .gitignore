@@ -1,0 +1,19 @@
+# compilação
+build/
+out/
+.vs/
+*.exe
+*.obj
+*.pdb
+*.ilk
+CMakeUserPresets.json
+# registros e segredos
+*.log
+.env
+*.senha
+# banco e backups
+*.bak
+*.mdf
+*.ldf
+# pacotes
+*.zip
