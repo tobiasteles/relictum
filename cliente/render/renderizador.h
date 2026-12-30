@@ -10,7 +10,7 @@ class Renderizador {
 public:
     bool iniciar(HWND janela, UINT largura, UINT altura);
     void redimensionar(UINT largura, UINT altura);
-    void desenhar(const Camera& camera);
+    void desenhar(const Camera& camera, float anguloTriangulo);
 
 private:
     bool recriar();

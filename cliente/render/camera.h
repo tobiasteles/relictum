@@ -15,6 +15,12 @@ inline Matriz multiplicar(const Matriz& a, const Matriz& b) {
     return r;
 }
 
+// Giro em volta do eixo vertical.
+inline Matriz rotacaoY(float angulo) {
+    const float s = std::sin(angulo), c = std::cos(angulo);
+    return { { { c, 0, -s, 0 }, { 0, 1, 0, 0 }, { s, 0, c, 0 }, { 0, 0, 0, 1 } } };
+}
+
 // Câmera orbital em volta do centro da arena.
 class Camera {
 public:

@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdio>
 #include "../render/renderizador.h"
+#include "passo_fixo.h"
 #include "registro.h"
 
 namespace {
@@ -124,6 +125,8 @@ int WINAPI wWinMain(HINSTANCE instancia, HINSTANCE, PWSTR, int mostrar) {
     ShowWindow(janela, mostrar);
 
     Medidor medidor;
+    PassoFixo relogio;
+    float angulo = 0.0f, anguloAnterior = 0.0f;
     MSG msg{};
     while (msg.message != WM_QUIT) {
         if (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
@@ -132,8 +135,16 @@ int WINAPI wWinMain(HINSTANCE instancia, HINSTANCE, PWSTR, int mostrar) {
         } else if (g_minimizada) {
             WaitMessage();  // não gasta CPU minimizada
             medidor.reiniciar();
+            relogio.reiniciar();
         } else {
-            renderizador.desenhar(g_camera);
+            relogio.acumular();
+            while (relogio.consumir()) {
+                anguloAnterior = angulo;
+                angulo += 1.5708f * PassoFixo::PASSO;  // um quarto de volta por segundo
+            }
+            // desenha entre o passo anterior e o atual
+            renderizador.desenhar(g_camera,
+                                  anguloAnterior + (angulo - anguloAnterior) * relogio.fracao());
             medidor.contar(janela);
         }
     }

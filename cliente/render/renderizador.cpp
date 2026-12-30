@@ -220,7 +220,7 @@ bool Renderizador::recriar() {
     return true;
 }
 
-void Renderizador::desenhar(const Camera& camera) {
+void Renderizador::desenhar(const Camera& camera, float anguloTriangulo) {
     if (perdido_) {
         const HRESULT estado = dispositivo_->TestCooperativeLevel();
         if (estado == D3DERR_DEVICELOST) {  // ainda não dá para recuperar
@@ -257,6 +257,9 @@ void Renderizador::desenhar(const Camera& camera) {
         dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST, 0, triangulosChao_);
         dispositivo_->SetTexture(0, ferro_.Get());
         dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST, triangulosChao_ * 3, triangulosParedes_);
+        // só o triângulo gira: a matriz dele entra antes da câmera
+        const Matriz girada = multiplicar(rotacaoY(anguloTriangulo), matriz);
+        dispositivo_->SetVertexShaderConstantF(0, &girada.m[0][0], 4);
         dispositivo_->SetTexture(0, branco_.Get());
         dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST,
                                     (triangulosChao_ + triangulosParedes_) * 3, 1);
