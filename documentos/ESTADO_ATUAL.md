@@ -1,8 +1,8 @@
-# Estado atual
+﻿# Estado atual
 
-- Etapa: Dia 0
+- Etapa: v0.1 em andamento
 - Meta de janeiro: v0.1-janela-arena
-- Última coisa feita: repositório criado
-- Próximo passo: instalar as ferramentas
+- Última coisa feita: janela D3D9, shader, chão e câmera funcionando
+- Próximo passo: paredes e luz
 - Bloqueios: nenhum
 - RAM do PC (total / livre):
