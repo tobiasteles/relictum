@@ -17,3 +17,4 @@ CMakeUserPresets.json
 *.ldf
 # pacotes
 *.zip
+*.patch
