@@ -1,10 +1,14 @@
 #include <windows.h>
+#include <windowsx.h>
 #include "../render/renderizador.h"
 
 namespace {
 
 Renderizador* g_renderizador = nullptr;
 bool g_minimizada = false;
+Camera g_camera;
+bool g_girando = false;
+POINT g_mouse{};
 
 LRESULT CALLBACK tratarMensagem(HWND janela, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
@@ -12,6 +16,28 @@ LRESULT CALLBACK tratarMensagem(HWND janela, UINT msg, WPARAM wp, LPARAM lp) {
         g_minimizada = (wp == SIZE_MINIMIZED);
         if (g_renderizador && !g_minimizada)
             g_renderizador->redimensionar(LOWORD(lp), HIWORD(lp));
+        return 0;
+    case WM_RBUTTONDOWN:
+        g_girando = true;
+        g_mouse = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        SetCapture(janela);
+        return 0;
+    case WM_MOUSEMOVE:
+        if (g_girando) {
+            const POINT agora{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+            g_camera.girar(static_cast<float>(agora.x - g_mouse.x),
+                           static_cast<float>(agora.y - g_mouse.y));
+            g_mouse = agora;
+        }
+        return 0;
+    case WM_RBUTTONUP:
+        ReleaseCapture();
+        return 0;
+    case WM_CAPTURECHANGED:  // vale também para alt-tab no meio do arrasto
+        g_girando = false;
+        return 0;
+    case WM_MOUSEWHEEL:
+        g_camera.aproximar(static_cast<float>(GET_WHEEL_DELTA_WPARAM(wp)) / WHEEL_DELTA);
         return 0;
     case WM_DESTROY:
         PostQuitMessage(0);
@@ -57,7 +83,7 @@ int WINAPI wWinMain(HINSTANCE instancia, HINSTANCE, PWSTR, int mostrar) {
         } else if (g_minimizada) {
             WaitMessage();  // não gasta CPU minimizada
         } else {
-            renderizador.desenhar();
+            renderizador.desenhar(g_camera);
         }
     }
     g_renderizador = nullptr;

@@ -2,6 +2,7 @@
 
 #include <d3dcompiler.h>
 #include <cstring>
+#include <vector>
 
 namespace {
 
@@ -15,7 +16,11 @@ struct Dados {
     float4 posicao : POSITION;
     float4 cor     : COLOR0;
 };
-Dados vertice(Dados entrada) { return entrada; }
+row_major float4x4 visaoProjecao : register(c0);
+Dados vertice(Dados entrada) {
+    entrada.posicao = mul(entrada.posicao, visaoProjecao);
+    return entrada;
+}
 float4 pixel(float4 cor : COLOR0) : COLOR0 { return cor; }
 )";
 
@@ -53,13 +58,13 @@ bool Renderizador::iniciar(HWND janela, UINT largura, UINT altura) {
         if (SUCCEEDED(d3d_->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, janela,
                                          modo, &parametros_,
                                          dispositivo_.ReleaseAndGetAddressOf())))
-            return criarTriangulo();
+            return criarCena();
     }
     return false;
 }
 
 // Shaders, formato e buffer MANAGED sobrevivem ao Reset: criar uma vez só.
-bool Renderizador::criarTriangulo() {
+bool Renderizador::criarCena() {
     Microsoft::WRL::ComPtr<ID3DBlob> vs, ps;
     if (!compilar("vertice", "vs_3_0", vs) || !compilar("pixel", "ps_3_0", ps)) return false;
     if (FAILED(dispositivo_->CreateVertexShader(
@@ -77,18 +82,37 @@ bool Renderizador::criarTriangulo() {
     if (FAILED(dispositivo_->CreateVertexDeclaration(elementos, formato_.GetAddressOf())))
         return false;
 
-    const Vertice triangulo[] = {
-        {  0.0f,  0.6f, 0.5f, D3DCOLOR_XRGB(0xC1, 0x57, 0x2B) },  // ferrugem
-        {  0.5f, -0.5f, 0.5f, D3DCOLOR_XRGB(0x3E, 0xD6, 0xB5) },  // verde elétrico
-        { -0.5f, -0.5f, 0.5f, D3DCOLOR_XRGB(0xC7, 0x9A, 0x3B) },  // latão
-    };
-    if (FAILED(dispositivo_->CreateVertexBuffer(sizeof(triangulo), D3DUSAGE_WRITEONLY, 0,
-                                                D3DPOOL_MANAGED, vertices_.GetAddressOf(),
-                                                nullptr)))
+    std::vector<Vertice> cena;
+
+    // chão da Fossa: 20 x 20 ladrilhos de 1 m, em dois tons de ferro oxidado
+    for (int linha = 0; linha < 20; ++linha) {
+        for (int coluna = 0; coluna < 20; ++coluna) {
+            const float x0 = coluna - 10.0f, z0 = linha - 10.0f;
+            const float x1 = x0 + 1.0f, z1 = z0 + 1.0f;
+            const D3DCOLOR cor = (linha + coluna) % 2 == 0 ? D3DCOLOR_XRGB(0x4A, 0x3B, 0x32)
+                                                           : D3DCOLOR_XRGB(0x38, 0x2D, 0x26);
+            cena.push_back({ x0, 0.0f, z0, cor });
+            cena.push_back({ x0, 0.0f, z1, cor });
+            cena.push_back({ x1, 0.0f, z1, cor });
+            cena.push_back({ x0, 0.0f, z0, cor });
+            cena.push_back({ x1, 0.0f, z1, cor });
+            cena.push_back({ x1, 0.0f, z0, cor });
+        }
+    }
+
+    // triângulo em pé no centro, como referência de altura
+    cena.push_back({ 0.0f, 1.8f, 0.0f, D3DCOLOR_XRGB(0xC1, 0x57, 0x2B) });
+    cena.push_back({ 0.6f, 0.1f, 0.0f, D3DCOLOR_XRGB(0x3E, 0xD6, 0xB5) });
+    cena.push_back({ -0.6f, 0.1f, 0.0f, D3DCOLOR_XRGB(0xC7, 0x9A, 0x3B) });
+
+    totalTriangulos_ = static_cast<UINT>(cena.size() / 3);
+    const UINT bytes = static_cast<UINT>(cena.size() * sizeof(Vertice));
+    if (FAILED(dispositivo_->CreateVertexBuffer(bytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED,
+                                                vertices_.GetAddressOf(), nullptr)))
         return false;
     void* destino = nullptr;
     if (FAILED(vertices_->Lock(0, 0, &destino, 0))) return false;
-    std::memcpy(destino, triangulo, sizeof(triangulo));
+    std::memcpy(destino, cena.data(), bytes);
     vertices_->Unlock();
     return true;
 }
@@ -110,7 +134,7 @@ bool Renderizador::recriar() {
     return true;
 }
 
-void Renderizador::desenhar() {
+void Renderizador::desenhar(const Camera& camera) {
     if (perdido_) {
         const HRESULT estado = dispositivo_->TestCooperativeLevel();
         if (estado == D3DERR_DEVICELOST) {  // ainda não dá para recuperar
@@ -134,7 +158,11 @@ void Renderizador::desenhar() {
         dispositivo_->SetStreamSource(0, vertices_.Get(), 0, sizeof(Vertice));
         dispositivo_->SetVertexShader(shaderVertice_.Get());
         dispositivo_->SetPixelShader(shaderPixel_.Get());
-        dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST, 0, 1);
+        const Matriz matriz = camera.visaoProjecao(
+            static_cast<float>(parametros_.BackBufferWidth) /
+            static_cast<float>(parametros_.BackBufferHeight));
+        dispositivo_->SetVertexShaderConstantF(0, &matriz.m[0][0], 4);
+        dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST, 0, totalTriangulos_);
         dispositivo_->EndScene();
     }
     if (dispositivo_->Present(nullptr, nullptr, nullptr, nullptr) == D3DERR_DEVICELOST)

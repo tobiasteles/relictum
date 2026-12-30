@@ -1,0 +1,69 @@
+#pragma once
+#include <algorithm>
+#include <cmath>
+
+// Matriz no padrão do Direct3D: vetor em linha, sistema de mão esquerda.
+struct Matriz {
+    float m[4][4];
+};
+
+inline Matriz multiplicar(const Matriz& a, const Matriz& b) {
+    Matriz r{};
+    for (int i = 0; i < 4; ++i)
+        for (int j = 0; j < 4; ++j)
+            for (int k = 0; k < 4; ++k) r.m[i][j] += a.m[i][k] * b.m[k][j];
+    return r;
+}
+
+// Câmera orbital em volta do centro da arena.
+class Camera {
+public:
+    void girar(float dx, float dy) {
+        giro_ += dx * 0.005f;
+        inclinacao_ = std::clamp(inclinacao_ + dy * 0.005f, 0.2f, 1.35f);
+    }
+
+    void aproximar(float passos) { distancia_ = std::clamp(distancia_ - passos, 5.0f, 14.0f); }
+
+    Matriz visaoProjecao(float proporcao) const {
+        const float alvoY = 1.0f;
+        const float olho[3] = { distancia_ * std::cos(inclinacao_) * std::sin(giro_),
+                                alvoY + distancia_ * std::sin(inclinacao_),
+                                -distancia_ * std::cos(inclinacao_) * std::cos(giro_) };
+
+        // eixos da câmera: z para frente, x para a direita, y para cima
+        float z[3] = { -olho[0], alvoY - olho[1], -olho[2] };
+        normalizar(z);
+        float x[3] = { z[2], 0.0f, -z[0] };
+        normalizar(x);
+        const float y[3] = { z[1] * x[2] - z[2] * x[1],
+                             z[2] * x[0] - z[0] * x[2],
+                             z[0] * x[1] - z[1] * x[0] };
+
+        const Matriz visao{ { { x[0], y[0], z[0], 0.0f },
+                              { x[1], y[1], z[1], 0.0f },
+                              { x[2], y[2], z[2], 0.0f },
+                              { -escalar(x, olho), -escalar(y, olho), -escalar(z, olho), 1.0f } } };
+
+        const float perto = 0.1f, longe = 100.0f;
+        const float escalaY = 1.0f / std::tan(0.5f);  // campo de visão de 1 radiano
+        const Matriz projecao{ { { escalaY / proporcao, 0.0f, 0.0f, 0.0f },
+                                 { 0.0f, escalaY, 0.0f, 0.0f },
+                                 { 0.0f, 0.0f, longe / (longe - perto), 1.0f },
+                                 { 0.0f, 0.0f, -perto * longe / (longe - perto), 0.0f } } };
+        return multiplicar(visao, projecao);
+    }
+
+private:
+    static float escalar(const float* a, const float* b) {
+        return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    }
+    static void normalizar(float* v) {
+        const float tamanho = std::sqrt(escalar(v, v));
+        for (int i = 0; i < 3; ++i) v[i] /= tamanho;
+    }
+
+    float giro_ = 0.6f;
+    float inclinacao_ = 0.7f;
+    float distancia_ = 10.0f;
+};
