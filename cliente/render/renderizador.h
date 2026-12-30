@@ -4,6 +4,7 @@
 #include <wrl/client.h>
 
 #include "camera.h"
+#include "textura.h"
 
 class Renderizador {
 public:
@@ -21,7 +22,11 @@ private:
     Microsoft::WRL::ComPtr<IDirect3DPixelShader9> shaderPixel_;
     Microsoft::WRL::ComPtr<IDirect3DVertexDeclaration9> formato_;
     Microsoft::WRL::ComPtr<IDirect3DVertexBuffer9> vertices_;
-    UINT totalTriangulos_ = 0;
+    Textura concreto_;
+    Textura ferro_;
+    Textura branco_;  // para o que não tem textura
+    UINT triangulosChao_ = 0;
+    UINT triangulosParedes_ = 0;
     D3DPRESENT_PARAMETERS parametros_{};
     bool perdido_ = false;
     bool precisaRecriar_ = false;

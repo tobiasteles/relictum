@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <psapi.h>
+#include <objbase.h>
 
 #include <chrono>
 #include <cstdio>
@@ -91,6 +92,11 @@ private:
 int WINAPI wWinMain(HINSTANCE instancia, HINSTANCE, PWSTR, int mostrar) {
     SetProcessDPIAware();
     registrar("Relictum iniciado");
+    // o WIC usa COM; a guarda é criada antes do renderizador e destruída depois dele
+    struct Com {
+        HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        ~Com() { if (SUCCEEDED(hr)) CoUninitialize(); }
+    } com;
 
     WNDCLASSW classe{};
     classe.lpfnWndProc = tratarMensagem;

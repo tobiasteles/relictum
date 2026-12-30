@@ -11,6 +11,7 @@ struct Vertice {
     float x, y, z;
     float nx, ny, nz;
     D3DCOLOR cor;
+    float u, v;
 };
 
 using Cena = std::vector<Vertice>;
@@ -18,8 +19,12 @@ using Cena = std::vector<Vertice>;
 // Face plana: os quatro cantos em volta, todos com a mesma normal.
 void adicionarFace(Cena& cena, const float (&p)[4][3], float nx, float ny, float nz,
                    D3DCOLOR cor) {
-    for (int i : { 0, 1, 2, 0, 2, 3 })
-        cena.push_back({ p[i][0], p[i][1], p[i][2], nx, ny, nz, cor });
+    for (int i : { 0, 1, 2, 0, 2, 3 }) {
+        // a textura repete a cada 2 m, projetada conforme o lado da face
+        const float u = (nx != 0 ? p[i][2] : p[i][0]) * 0.5f;
+        const float v = (ny != 0 ? p[i][2] : -p[i][1]) * 0.5f;
+        cena.push_back({ p[i][0], p[i][1], p[i][2], nx, ny, nz, cor, u, v });
+    }
 }
 
 // Bloco apoiado no chão (sem a face de baixo, que nunca aparece).
@@ -42,10 +47,12 @@ struct Entrada {
     float4 posicao : POSITION;
     float3 normal  : NORMAL;
     float4 cor     : COLOR0;
+    float2 uv      : TEXCOORD0;
 };
 struct Saida {
     float4 posicao : POSITION;
     float4 cor     : COLOR0;
+    float2 uv      : TEXCOORD0;
 };
 row_major float4x4 visaoProjecao : register(c0);
 Saida vertice(Entrada entrada) {
@@ -58,9 +65,13 @@ Saida vertice(Entrada entrada) {
     saida.posicao = mul(entrada.posicao, visaoProjecao);
     const float incidencia = saturate(dot(entrada.normal, direcao));
     saida.cor = float4(entrada.cor.rgb * (ambiente + sol * incidencia), 1.0);
+    saida.uv = entrada.uv;
     return saida;
 }
-float4 pixel(float4 cor : COLOR0) : COLOR0 { return cor; }
+sampler2D imagem : register(s0);
+float4 pixel(float4 cor : COLOR0, float2 uv : TEXCOORD0) : COLOR0 {
+    return tex2D(imagem, uv) * cor;
+}
 )";
 
 bool compilar(const char* funcao, const char* perfil,
@@ -125,6 +136,7 @@ bool Renderizador::criarCena() {
         { 0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
         { 0, 12, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_NORMAL, 0 },
         { 0, 24, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_COLOR, 0 },
+        { 0, 28, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 },
         D3DDECL_END()
     };
     if (FAILED(dispositivo_->CreateVertexDeclaration(elementos, formato_.GetAddressOf())))
@@ -137,17 +149,19 @@ bool Renderizador::criarCena() {
         for (int coluna = 0; coluna < 20; ++coluna) {
             const float x0 = coluna - 10.0f, z0 = linha - 10.0f;
             const float x1 = x0 + 1.0f, z1 = z0 + 1.0f;
-            const D3DCOLOR cor = (linha + coluna) % 2 == 0 ? D3DCOLOR_XRGB(0x4A, 0x3B, 0x32)
-                                                           : D3DCOLOR_XRGB(0x38, 0x2D, 0x26);
+            const D3DCOLOR cor = (linha + coluna) % 2 == 0 ? D3DCOLOR_XRGB(0x80, 0x6C, 0x5E)
+                                                           : D3DCOLOR_XRGB(0x6C, 0x5B, 0x50);
             const float ladrilho[4][3] = { { x0, 0, z0 }, { x0, 0, z1 }, { x1, 0, z1 }, { x1, 0, z0 } };
             adicionarFace(cena, ladrilho, 0, 1, 0, cor);
         }
     }
 
+    triangulosChao_ = static_cast<UINT>(cena.size() / 3);
+
     // paredes em ruínas: blocos de 2 m com alturas diferentes nos quatro lados
     const float alturas[10] = { 1.8f, 2.2f, 1.4f, 2.0f, 1.0f, 1.6f, 2.2f, 1.2f, 1.9f, 1.5f };
-    const D3DCOLOR ferro = D3DCOLOR_XRGB(0x6B, 0x58, 0x4A);
-    const D3DCOLOR ferrugem = D3DCOLOR_XRGB(0x8A, 0x4A, 0x2E);
+    const D3DCOLOR ferro = D3DCOLOR_XRGB(0x9A, 0x8A, 0x7E);
+    const D3DCOLOR ferrugem = D3DCOLOR_XRGB(0xC0, 0x80, 0x60);
     for (int i = 0; i < 10; ++i) {
         const float ini = -10.0f + 2.0f * i + 0.05f;  // fresta entre os blocos
         const float fim = ini + 1.9f;
@@ -158,12 +172,13 @@ bool Renderizador::criarCena() {
         adicionarBloco(cena, 10.0f, ini, 10.6f, fim, alturas[(i + 7) % 10], cor);
     }
 
-    // triângulo em pé no centro, como referência de altura
-    cena.push_back({ 0.0f, 1.8f, 0.0f, 0, 1, 0, D3DCOLOR_XRGB(0xC1, 0x57, 0x2B) });
-    cena.push_back({ 0.6f, 0.1f, 0.0f, 0, 1, 0, D3DCOLOR_XRGB(0x3E, 0xD6, 0xB5) });
-    cena.push_back({ -0.6f, 0.1f, 0.0f, 0, 1, 0, D3DCOLOR_XRGB(0xC7, 0x9A, 0x3B) });
+    triangulosParedes_ = static_cast<UINT>(cena.size() / 3) - triangulosChao_;
 
-    totalTriangulos_ = static_cast<UINT>(cena.size() / 3);
+    // triângulo em pé no centro, como referência de altura
+    cena.push_back({ 0.0f, 1.8f, 0.0f, 0, 1, 0, D3DCOLOR_XRGB(0xC1, 0x57, 0x2B), 0, 0 });
+    cena.push_back({ 0.6f, 0.1f, 0.0f, 0, 1, 0, D3DCOLOR_XRGB(0x3E, 0xD6, 0xB5), 0, 0 });
+    cena.push_back({ -0.6f, 0.1f, 0.0f, 0, 1, 0, D3DCOLOR_XRGB(0xC7, 0x9A, 0x3B), 0, 0 });
+
     const UINT bytes = static_cast<UINT>(cena.size() * sizeof(Vertice));
     if (FAILED(dispositivo_->CreateVertexBuffer(bytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED,
                                                 vertices_.GetAddressOf(), nullptr)))
@@ -172,7 +187,18 @@ bool Renderizador::criarCena() {
     if (FAILED(vertices_->Lock(0, 0, &destino, 0))) return false;
     std::memcpy(destino, cena.data(), bytes);
     vertices_->Unlock();
-    return true;
+
+    // textura branca de 1 pixel: mantém a cor do triângulo como está
+    if (FAILED(dispositivo_->CreateTexture(1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED,
+                                           branco_.GetAddressOf(), nullptr)))
+        return false;
+    D3DLOCKED_RECT pixel{};
+    if (FAILED(branco_->LockRect(0, &pixel, nullptr, 0))) return false;
+    *static_cast<D3DCOLOR*>(pixel.pBits) = D3DCOLOR_XRGB(255, 255, 255);
+    branco_->UnlockRect(0);
+
+    return carregarTextura(dispositivo_.Get(), L"concreto.png", concreto_) &&
+           carregarTextura(dispositivo_.Get(), L"ferro.png", ferro_);
 }
 
 void Renderizador::redimensionar(UINT largura, UINT altura) {
@@ -222,7 +248,18 @@ void Renderizador::desenhar(const Camera& camera) {
             static_cast<float>(parametros_.BackBufferWidth) /
             static_cast<float>(parametros_.BackBufferHeight));
         dispositivo_->SetVertexShaderConstantF(0, &matriz.m[0][0], 4);
-        dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST, 0, totalTriangulos_);
+
+        dispositivo_->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+        dispositivo_->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+        dispositivo_->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+
+        dispositivo_->SetTexture(0, concreto_.Get());
+        dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST, 0, triangulosChao_);
+        dispositivo_->SetTexture(0, ferro_.Get());
+        dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST, triangulosChao_ * 3, triangulosParedes_);
+        dispositivo_->SetTexture(0, branco_.Get());
+        dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST,
+                                    (triangulosChao_ + triangulosParedes_) * 3, 1);
         dispositivo_->EndScene();
     }
     if (dispositivo_->Present(nullptr, nullptr, nullptr, nullptr) == D3DERR_DEVICELOST) {
