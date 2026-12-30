@@ -1,6 +1,11 @@
 #include <windows.h>
 #include <windowsx.h>
+#include <psapi.h>
+
+#include <chrono>
+#include <cstdio>
 #include "../render/renderizador.h"
+#include "registro.h"
 
 namespace {
 
@@ -46,10 +51,46 @@ LRESULT CALLBACK tratarMensagem(HWND janela, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(janela, msg, wp, lp);
 }
 
+// Uma vez por segundo mostra FPS e memória no título; a cada 10 s grava no registro.
+class Medidor {
+public:
+    void reiniciar() {
+        quadros_ = 0;
+        inicio_ = Relogio::now();
+    }
+
+    void contar(HWND janela) {
+        ++quadros_;
+        const std::chrono::duration<double> passado = Relogio::now() - inicio_;
+        if (passado.count() < 1.0) return;
+
+        PROCESS_MEMORY_COUNTERS memoria{};
+        GetProcessMemoryInfo(GetCurrentProcess(), &memoria, sizeof(memoria));
+        const double fps = quadros_ / passado.count();
+        const double mb = memoria.WorkingSetSize / (1024.0 * 1024.0);
+
+        wchar_t titulo[128];
+        std::swprintf(titulo, 128, L"Relictum | %.0f FPS | %.0f MB", fps, mb);
+        SetWindowTextW(janela, titulo);
+
+        if (++segundos_ % 10 == 0)
+            registrar("FPS " + std::to_string(static_cast<int>(fps + 0.5)) + ", memória " +
+                      std::to_string(static_cast<int>(mb + 0.5)) + " MB");
+        reiniciar();
+    }
+
+private:
+    using Relogio = std::chrono::steady_clock;
+    Relogio::time_point inicio_ = Relogio::now();
+    int quadros_ = 0;
+    int segundos_ = 0;
+};
+
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE instancia, HINSTANCE, PWSTR, int mostrar) {
     SetProcessDPIAware();
+    registrar("Relictum iniciado");
 
     WNDCLASSW classe{};
     classe.lpfnWndProc = tratarMensagem;
@@ -69,12 +110,14 @@ int WINAPI wWinMain(HINSTANCE instancia, HINSTANCE, PWSTR, int mostrar) {
 
     Renderizador renderizador;
     if (!renderizador.iniciar(janela, 1280, 720)) {
+        registrar("Falha ao iniciar o Direct3D 9");
         MessageBoxW(janela, L"Não foi possível iniciar o Direct3D 9.", L"Relictum", MB_ICONERROR);
         return 1;
     }
     g_renderizador = &renderizador;
     ShowWindow(janela, mostrar);
 
+    Medidor medidor;
     MSG msg{};
     while (msg.message != WM_QUIT) {
         if (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
@@ -82,10 +125,13 @@ int WINAPI wWinMain(HINSTANCE instancia, HINSTANCE, PWSTR, int mostrar) {
             DispatchMessageW(&msg);
         } else if (g_minimizada) {
             WaitMessage();  // não gasta CPU minimizada
+            medidor.reiniciar();
         } else {
             renderizador.desenhar(g_camera);
+            medidor.contar(janela);
         }
     }
     g_renderizador = nullptr;
+    registrar("Relictum encerrado");
     return 0;
 }

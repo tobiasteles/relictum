@@ -1,4 +1,5 @@
 #include "renderizador.h"
+#include "../nucleo/registro.h"
 
 #include <d3dcompiler.h>
 #include <cstring>
@@ -79,6 +80,10 @@ bool Renderizador::iniciar(HWND janela, UINT largura, UINT altura) {
     d3d_.Attach(Direct3DCreate9(D3D_SDK_VERSION));
     if (!d3d_) return false;
 
+    D3DADAPTER_IDENTIFIER9 placa{};
+    if (SUCCEEDED(d3d_->GetAdapterIdentifier(D3DADAPTER_DEFAULT, 0, &placa)))
+        registrar(std::string("Placa de vídeo: ") + placa.Description);
+
     parametros_.Windowed = TRUE;
     parametros_.SwapEffect = D3DSWAPEFFECT_DISCARD;
     parametros_.hDeviceWindow = janela;
@@ -95,8 +100,12 @@ bool Renderizador::iniciar(HWND janela, UINT largura, UINT altura) {
     for (DWORD modo : modos) {
         if (SUCCEEDED(d3d_->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, janela,
                                          modo, &parametros_,
-                                         dispositivo_.ReleaseAndGetAddressOf())))
+                                         dispositivo_.ReleaseAndGetAddressOf()))) {
+            registrar(modo == D3DCREATE_HARDWARE_VERTEXPROCESSING
+                          ? "Vértices processados na GPU"
+                          : "Vértices processados na CPU");
             return criarCena();
+        }
     }
     return false;
 }
@@ -180,6 +189,8 @@ bool Renderizador::recriar() {
     if (FAILED(dispositivo_->Reset(&parametros_))) return false;
     precisaRecriar_ = false;
     perdido_ = false;
+    registrar("Dispositivo recriado em " + std::to_string(parametros_.BackBufferWidth) + "x" +
+              std::to_string(parametros_.BackBufferHeight));
     return true;
 }
 
@@ -214,6 +225,8 @@ void Renderizador::desenhar(const Camera& camera) {
         dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST, 0, totalTriangulos_);
         dispositivo_->EndScene();
     }
-    if (dispositivo_->Present(nullptr, nullptr, nullptr, nullptr) == D3DERR_DEVICELOST)
+    if (dispositivo_->Present(nullptr, nullptr, nullptr, nullptr) == D3DERR_DEVICELOST) {
         perdido_ = true;
+        registrar("Dispositivo perdido");
+    }
 }
