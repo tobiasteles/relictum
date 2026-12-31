@@ -1,8 +1,12 @@
-﻿# Estado atual
+# Estado atual
 
-- Etapa: v0.1 em andamento
-- Meta de janeiro: v0.1-janela-arena
-- Última coisa feita: janela D3D9, shader, chão e câmera funcionando
-- Próximo passo: paredes e luz
+- Etapa: v0.2 (movimento) em andamento
+- Feito na v0.1: janela D3D9, Device Lost, shader, arena com texturas e luz, câmera orbital, FPS/memória, registro, passo fixo
+- Feito na v0.2: boneco de blocos, WASD, câmera seguindo, limite das paredes
+- Próximo: clique no chão com marcador; depois Salto de Faísca e Passo Apagado
 - Bloqueios: nenhum
-- RAM do PC (total / livre):
+- PC: cerca de 8 GB de RAM, Intel UHD Graphics
+- Última medição (arena, build Debug): 60 FPS, 191 MB
+
+## Tarefas dos ajudantes
+Ver `TAREFAS_AJUDANTES.md`.
