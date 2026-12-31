@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include "../../comum/regras/movimento.h"
 #include "../render/renderizador.h"
 #include "passo_fixo.h"
 #include "registro.h"
@@ -51,6 +52,20 @@ LRESULT CALLBACK tratarMensagem(HWND janela, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     return DefWindowProcW(janela, msg, wp, lp);
+}
+
+// Direção pedida pelo WASD, convertida para o mundo conforme a câmera.
+void lerDirecao(HWND janela, float& dx, float& dz) {
+    dx = dz = 0.0f;
+    if (GetForegroundWindow() != janela) return;  // não anda com outra janela em foco
+    const auto apertada = [](int tecla) { return (GetAsyncKeyState(tecla) & 0x8000) != 0; };
+    const float paraFrente = static_cast<float>(apertada('W') - apertada('S'));
+    const float paraLado = static_cast<float>(apertada('D') - apertada('A'));
+    float fx, fz, ldx, ldz;
+    g_camera.frente(fx, fz);
+    g_camera.direita(ldx, ldz);
+    dx = fx * paraFrente + ldx * paraLado;
+    dz = fz * paraFrente + ldz * paraLado;
 }
 
 // Uma vez por segundo mostra FPS e memória no título; a cada 10 s grava no registro.
@@ -126,7 +141,7 @@ int WINAPI wWinMain(HINSTANCE instancia, HINSTANCE, PWSTR, int mostrar) {
 
     Medidor medidor;
     PassoFixo relogio;
-    float angulo = 0.0f, anguloAnterior = 0.0f;
+    Personagem heroi, anterior;
     MSG msg{};
     while (msg.message != WM_QUIT) {
         if (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
@@ -138,13 +153,17 @@ int WINAPI wWinMain(HINSTANCE instancia, HINSTANCE, PWSTR, int mostrar) {
             relogio.reiniciar();
         } else {
             relogio.acumular();
+            float dx, dz;
+            lerDirecao(janela, dx, dz);
             while (relogio.consumir()) {
-                anguloAnterior = angulo;
-                angulo += 1.5708f * PassoFixo::PASSO;  // um quarto de volta por segundo
+                anterior = heroi;
+                mover(heroi, dx, dz, PassoFixo::PASSO);
             }
             // desenha entre o passo anterior e o atual
-            renderizador.desenhar(g_camera,
-                                  anguloAnterior + (angulo - anguloAnterior) * relogio.fracao());
+            const float t = relogio.fracao();
+            renderizador.desenhar(g_camera, anterior.x + (heroi.x - anterior.x) * t,
+                                  anterior.z + (heroi.z - anterior.z) * t,
+                                  anterior.angulo + (heroi.angulo - anterior.angulo) * t);
             medidor.contar(janela);
         }
     }

@@ -31,14 +31,20 @@ public:
 
     void aproximar(float passos) { distancia_ = std::clamp(distancia_ - passos, 5.0f, 14.0f); }
 
-    Matriz visaoProjecao(float proporcao) const {
+    // direções no chão, do ponto de vista da câmera
+    void frente(float& x, float& z) const { x = -std::sin(giro_); z = std::cos(giro_); }
+    void direita(float& x, float& z) const { x = std::cos(giro_); z = std::sin(giro_); }
+
+    Matriz visaoProjecao(float proporcao, float alvoX, float alvoZ) const {
         const float alvoY = 1.0f;
-        const float olho[3] = { distancia_ * std::cos(inclinacao_) * std::sin(giro_),
-                                alvoY + distancia_ * std::sin(inclinacao_),
-                                -distancia_ * std::cos(inclinacao_) * std::cos(giro_) };
+        const float afastamento[3] = { distancia_ * std::cos(inclinacao_) * std::sin(giro_),
+                                       distancia_ * std::sin(inclinacao_),
+                                       -distancia_ * std::cos(inclinacao_) * std::cos(giro_) };
+        const float olho[3] = { alvoX + afastamento[0], alvoY + afastamento[1],
+                                alvoZ + afastamento[2] };
 
         // eixos da câmera: z para frente, x para a direita, y para cima
-        float z[3] = { -olho[0], alvoY - olho[1], -olho[2] };
+        float z[3] = { -afastamento[0], -afastamento[1], -afastamento[2] };
         normalizar(z);
         float x[3] = { z[2], 0.0f, -z[0] };
         normalizar(x);

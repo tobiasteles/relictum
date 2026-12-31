@@ -29,12 +29,12 @@ void adicionarFace(Cena& cena, const float (&p)[4][3], float nx, float ny, float
 
 // Bloco apoiado no chão (sem a face de baixo, que nunca aparece).
 void adicionarBloco(Cena& cena, float x0, float z0, float x1, float z1, float h,
-                    D3DCOLOR cor) {
+                    D3DCOLOR cor, float y0 = 0.0f) {
     const float topo[4][3]   = { { x0, h, z0 }, { x0, h, z1 }, { x1, h, z1 }, { x1, h, z0 } };
-    const float frente[4][3] = { { x0, 0, z0 }, { x0, h, z0 }, { x1, h, z0 }, { x1, 0, z0 } };
-    const float fundo[4][3]  = { { x1, 0, z1 }, { x1, h, z1 }, { x0, h, z1 }, { x0, 0, z1 } };
-    const float esq[4][3]    = { { x0, 0, z1 }, { x0, h, z1 }, { x0, h, z0 }, { x0, 0, z0 } };
-    const float dir[4][3]    = { { x1, 0, z0 }, { x1, h, z0 }, { x1, h, z1 }, { x1, 0, z1 } };
+    const float frente[4][3] = { { x0, y0, z0 }, { x0, h, z0 }, { x1, h, z0 }, { x1, y0, z0 } };
+    const float fundo[4][3]  = { { x1, y0, z1 }, { x1, h, z1 }, { x0, h, z1 }, { x0, y0, z1 } };
+    const float esq[4][3]    = { { x0, y0, z1 }, { x0, h, z1 }, { x0, h, z0 }, { x0, y0, z0 } };
+    const float dir[4][3]    = { { x1, y0, z0 }, { x1, h, z0 }, { x1, h, z1 }, { x1, y0, z1 } };
     adicionarFace(cena, topo, 0, 1, 0, cor);
     adicionarFace(cena, frente, 0, 0, -1, cor);
     adicionarFace(cena, fundo, 0, 0, 1, cor);
@@ -55,6 +55,7 @@ struct Saida {
     float2 uv      : TEXCOORD0;
 };
 row_major float4x4 visaoProjecao : register(c0);
+row_major float4x4 mundo          : register(c4);
 Saida vertice(Entrada entrada) {
     // direção de onde vem a luz, cor do sol poeirento e luz ambiente
     const float3 direcao = normalize(float3(0.4, 0.8, -0.5));
@@ -62,8 +63,8 @@ Saida vertice(Entrada entrada) {
     const float3 ambiente = float3(0.55, 0.55, 0.62);
 
     Saida saida;
-    saida.posicao = mul(entrada.posicao, visaoProjecao);
-    const float incidencia = saturate(dot(entrada.normal, direcao));
+    saida.posicao = mul(mul(entrada.posicao, mundo), visaoProjecao);
+    const float incidencia = saturate(dot(mul(entrada.normal, (float3x3)mundo), direcao));
     saida.cor = float4(entrada.cor.rgb * (ambiente + sol * incidencia), 1.0);
     saida.uv = entrada.uv;
     return saida;
@@ -174,10 +175,19 @@ bool Renderizador::criarCena() {
 
     triangulosParedes_ = static_cast<UINT>(cena.size() / 3) - triangulosChao_;
 
-    // triângulo em pé no centro, como referência de altura
-    cena.push_back({ 0.0f, 1.8f, 0.0f, 0, 1, 0, D3DCOLOR_XRGB(0xC1, 0x57, 0x2B), 0, 0 });
-    cena.push_back({ 0.6f, 0.1f, 0.0f, 0, 1, 0, D3DCOLOR_XRGB(0x3E, 0xD6, 0xB5), 0, 0 });
-    cena.push_back({ -0.6f, 0.1f, 0.0f, 0, 1, 0, D3DCOLOR_XRGB(0xC7, 0x9A, 0x3B), 0, 0 });
+    // boneco provisório, montado na origem e olhando para +z
+    const size_t inicioBoneco = cena.size();
+    const D3DCOLOR couro = D3DCOLOR_XRGB(0x6B, 0x58, 0x4A);
+    const D3DCOLOR capa = D3DCOLOR_XRGB(0xC1, 0x57, 0x2B);
+    const D3DCOLOR carga = D3DCOLOR_XRGB(0x3E, 0xD6, 0xB5);
+    const D3DCOLOR osso = D3DCOLOR_XRGB(0xED, 0xE6, 0xD6);
+    adicionarBloco(cena, -0.28f, -0.12f, -0.06f, 0.12f, 0.7f, couro);        // perna
+    adicionarBloco(cena, 0.06f, -0.12f, 0.28f, 0.12f, 0.7f, couro);          // perna
+    adicionarBloco(cena, -0.36f, -0.2f, 0.36f, 0.2f, 1.45f, capa, 0.7f);     // tronco
+    adicionarBloco(cena, -0.2f, -0.2f, 0.2f, 0.2f, 1.88f, couro, 1.48f);     // cabeça
+    adicionarBloco(cena, -0.16f, 0.2f, 0.16f, 0.24f, 1.74f, carga, 1.66f);   // visor (frente)
+    adicionarBloco(cena, 0.44f, 0.0f, 0.52f, 1.1f, 1.0f, osso, 0.88f);       // lâmina
+    triangulosBoneco_ = static_cast<UINT>((cena.size() - inicioBoneco) / 3);
 
     const UINT bytes = static_cast<UINT>(cena.size() * sizeof(Vertice));
     if (FAILED(dispositivo_->CreateVertexBuffer(bytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED,
@@ -220,7 +230,7 @@ bool Renderizador::recriar() {
     return true;
 }
 
-void Renderizador::desenhar(const Camera& camera, float anguloTriangulo) {
+void Renderizador::desenhar(const Camera& camera, float x, float z, float angulo) {
     if (perdido_) {
         const HRESULT estado = dispositivo_->TestCooperativeLevel();
         if (estado == D3DERR_DEVICELOST) {  // ainda não dá para recuperar
@@ -246,8 +256,10 @@ void Renderizador::desenhar(const Camera& camera, float anguloTriangulo) {
         dispositivo_->SetPixelShader(shaderPixel_.Get());
         const Matriz matriz = camera.visaoProjecao(
             static_cast<float>(parametros_.BackBufferWidth) /
-            static_cast<float>(parametros_.BackBufferHeight));
+            static_cast<float>(parametros_.BackBufferHeight), x, z);
         dispositivo_->SetVertexShaderConstantF(0, &matriz.m[0][0], 4);
+        Matriz mundo = rotacaoY(0.0f);  // o cenário não se move
+        dispositivo_->SetVertexShaderConstantF(4, &mundo.m[0][0], 4);
 
         dispositivo_->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
         dispositivo_->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
@@ -257,12 +269,15 @@ void Renderizador::desenhar(const Camera& camera, float anguloTriangulo) {
         dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST, 0, triangulosChao_);
         dispositivo_->SetTexture(0, ferro_.Get());
         dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST, triangulosChao_ * 3, triangulosParedes_);
-        // só o triângulo gira: a matriz dele entra antes da câmera
-        const Matriz girada = multiplicar(rotacaoY(anguloTriangulo), matriz);
-        dispositivo_->SetVertexShaderConstantF(0, &girada.m[0][0], 4);
+        // o boneco gira e depois vai para a posição dele
+        mundo = rotacaoY(angulo);
+        mundo.m[3][0] = x;
+        mundo.m[3][2] = z;
+        dispositivo_->SetVertexShaderConstantF(4, &mundo.m[0][0], 4);
         dispositivo_->SetTexture(0, branco_.Get());
         dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST,
-                                    (triangulosChao_ + triangulosParedes_) * 3, 1);
+                                    (triangulosChao_ + triangulosParedes_) * 3,
+                                    triangulosBoneco_);
         dispositivo_->EndScene();
     }
     if (dispositivo_->Present(nullptr, nullptr, nullptr, nullptr) == D3DERR_DEVICELOST) {

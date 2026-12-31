@@ -10,7 +10,7 @@ class Renderizador {
 public:
     bool iniciar(HWND janela, UINT largura, UINT altura);
     void redimensionar(UINT largura, UINT altura);
-    void desenhar(const Camera& camera, float anguloTriangulo);
+    void desenhar(const Camera& camera, float x, float z, float angulo);
 
 private:
     bool recriar();
@@ -27,6 +27,7 @@ private:
     Textura branco_;  // para o que não tem textura
     UINT triangulosChao_ = 0;
     UINT triangulosParedes_ = 0;
+    UINT triangulosBoneco_ = 0;
     D3DPRESENT_PARAMETERS parametros_{};
     bool perdido_ = false;
     bool precisaRecriar_ = false;
