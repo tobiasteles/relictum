@@ -21,3 +21,6 @@ add_custom_command(TARGET relictum POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:relictum>/assets
 )
+
+# testes das regras do jogo (não precisam do Windows)
+add_executable(teste_combo testes/teste_combo.cpp)
