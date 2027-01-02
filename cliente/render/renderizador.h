@@ -13,7 +13,8 @@ public:
     bool iniciar(HWND janela, UINT largura, UINT altura);
     void redimensionar(UINT largura, UINT altura);
     // marcador: destino do clique, ou nullptr
-    void desenhar(const Camera& camera, float x, float z, float angulo, const Ponto* marcador);
+    void desenhar(const Camera& camera, float x, float z, float angulo, const Ponto* marcador,
+                  const Ponto* rastro);  // rastro: direção do salto, ou nullptr
 
 private:
     bool recriar();

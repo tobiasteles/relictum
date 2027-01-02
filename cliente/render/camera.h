@@ -76,11 +76,25 @@ private:
         float olho[3], x[3], y[3], z[3];
     };
 
+    // Se a câmera fosse parar atrás de uma parede, inclina mais para olhar por cima.
+    float inclinacaoLivre(float alvoX, float alvoZ) const {
+        const float dirX = std::sin(giro_), dirZ = -std::cos(giro_);
+        float ateParede = 1000.0f;  // distância no chão até a parede, atrás do alvo
+        if (std::fabs(dirX) > 0.001f)
+            ateParede = std::min(ateParede, ((dirX > 0 ? 10.0f : -10.0f) - alvoX) / dirX);
+        if (std::fabs(dirZ) > 0.001f)
+            ateParede = std::min(ateParede, ((dirZ > 0 ? 10.0f : -10.0f) - alvoZ) / dirZ);
+        if (distancia_ * std::cos(inclinacao_) <= ateParede) return inclinacao_;
+        // parede de 2,2 m e alvo a 1 m: precisa subir 1,4 m até chegar nela
+        return std::max(inclinacao_, std::atan2(1.4f, std::max(ateParede, 0.0f)));
+    }
+
     Base base(float alvoX, float alvoZ) const {
+        const float inclinacao = inclinacaoLivre(alvoX, alvoZ);
         const float alvoY = 1.0f;
-        const float afastamento[3] = { distancia_ * std::cos(inclinacao_) * std::sin(giro_),
-                                       distancia_ * std::sin(inclinacao_),
-                                       -distancia_ * std::cos(inclinacao_) * std::cos(giro_) };
+        const float afastamento[3] = { distancia_ * std::cos(inclinacao) * std::sin(giro_),
+                                       distancia_ * std::sin(inclinacao),
+                                       -distancia_ * std::cos(inclinacao) * std::cos(giro_) };
         const float olho[3] = { alvoX + afastamento[0], alvoY + afastamento[1],
                                 alvoZ + afastamento[2] };
 

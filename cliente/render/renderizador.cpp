@@ -236,7 +236,7 @@ bool Renderizador::recriar() {
 }
 
 void Renderizador::desenhar(const Camera& camera, float x, float z, float angulo,
-                           const Ponto* marcador) {
+                           const Ponto* marcador, const Ponto* rastro) {
     if (perdido_) {
         const HRESULT estado = dispositivo_->TestCooperativeLevel();
         if (estado == D3DERR_DEVICELOST) {  // ainda não dá para recuperar
@@ -284,6 +284,23 @@ void Renderizador::desenhar(const Camera& camera, float x, float z, float angulo
             dispositivo_->DrawPrimitive(
                 D3DPT_TRIANGLELIST,
                 (triangulosChao_ + triangulosParedes_ + triangulosBoneco_) * 3, 2);
+        }
+
+        // faíscas: losangos cada vez menores atrás do boneco
+        if (rastro) {
+            dispositivo_->SetTexture(0, branco_.Get());
+            for (int i = 1; i <= 4; ++i) {
+                const float escala = 1.0f - 0.2f * i;
+                mundo = rotacaoY(0.0f);
+                mundo.m[0][0] = mundo.m[2][2] = escala;
+                mundo.m[3][0] = x - rastro->x * 0.55f * i;
+                mundo.m[3][1] = 0.5f;
+                mundo.m[3][2] = z - rastro->z * 0.55f * i;
+                dispositivo_->SetVertexShaderConstantF(4, &mundo.m[0][0], 4);
+                dispositivo_->DrawPrimitive(
+                    D3DPT_TRIANGLELIST,
+                    (triangulosChao_ + triangulosParedes_ + triangulosBoneco_) * 3, 2);
+            }
         }
 
         // o boneco gira e depois vai para a posição dele

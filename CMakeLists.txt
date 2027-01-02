@@ -24,3 +24,4 @@ add_custom_command(TARGET relictum POST_BUILD
 
 # testes das regras do jogo (não precisam do Windows)
 add_executable(teste_combo testes/teste_combo.cpp)
+add_executable(teste_upgrade testes/teste_upgrade.cpp)

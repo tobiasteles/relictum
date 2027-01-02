@@ -199,9 +199,15 @@ int WINAPI wWinMain(HINSTANCE instancia, HINSTANCE, PWSTR, int mostrar) {
             const float t = relogio.fracao();
             g_alvoCamera = { anterior.x + (heroi.x - anterior.x) * t,
                              anterior.z + (heroi.z - anterior.z) * t };
+            Ponto rastro;
+            const float velocidade = std::hypot(heroi.impulsoX, heroi.impulsoZ);
+            const bool noImpulso = heroi.tempoImpulso > 0.0f && velocidade > 0.0f;
+            if (noImpulso)
+                rastro = { heroi.impulsoX / velocidade, heroi.impulsoZ / velocidade };
             renderizador.desenhar(g_camera, g_alvoCamera.x, g_alvoCamera.z,
                                   anterior.angulo + std::remainder(heroi.angulo - anterior.angulo, 6.2831853f) * t,
-                                  g_temDestino ? &g_destino : nullptr);
+                                  g_temDestino ? &g_destino : nullptr,
+                                  noImpulso ? &rastro : nullptr);
             medidor.contar(janela);
         }
     }
