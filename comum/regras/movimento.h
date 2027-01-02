@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "tabela.h"
+
 // Regras puras: sem Windows nem Direct3D, o servidor vai usar o mesmo arquivo.
 struct Personagem {
     float x = 0.0f;
@@ -24,12 +26,35 @@ struct Impulso {
     float recarga;
 };
 
-constexpr Impulso SALTO_DE_FAISCA{ 6.0f, 0.18f, 5.0f };
-constexpr Impulso PASSO_APAGADO{ 4.0f, 0.20f, 9.0f };
-constexpr float TEMPO_INVULNERAVEL = 0.2f;
+// Valores de partida; tabelas/movimento.txt substitui sem recompilar.
+struct Ajustes {
+    float velocidade = 5.0f;
+    float giro = 12.0f;
+    Impulso salto{ 6.0f, 0.18f, 5.0f };
+    Impulso recuo{ 4.0f, 0.20f, 9.0f };
+    float invulneravel = 0.2f;
+};
+inline Ajustes g_ajustes;
 
-constexpr float VELOCIDADE = 5.0f;     // metros por segundo
-constexpr float GIRO = 12.0f;          // radianos por segundo
+inline Ajustes lerAjustes(const Tabela& t) {
+    Ajustes a;
+    const auto ler = [&t](const char* chave, float& v, float minimo) {
+        v = std::max(minimo, t.numero(chave, v));
+    };
+    ler("velocidade", a.velocidade, 0.1f);
+    ler("giro", a.giro, 0.1f);
+    ler("salto_distancia", a.salto.distancia, 0.0f);
+    ler("salto_duracao", a.salto.duracao, 0.01f);  // nunca zero: divide a distância
+    ler("salto_recarga", a.salto.recarga, 0.0f);
+    ler("recuo_distancia", a.recuo.distancia, 0.0f);
+    ler("recuo_duracao", a.recuo.duracao, 0.01f);
+    ler("recuo_recarga", a.recuo.recarga, 0.0f);
+    ler("invulneravel", a.invulneravel, 0.0f);
+    return a;
+}
+
+
+
 constexpr float LIMITE_ARENA = 9.6f;   // parede em 10 m menos o raio do boneco
 
 struct Ponto {
@@ -44,13 +69,13 @@ inline void mover(Personagem& p, float dx, float dz, float dt) {
     dx /= tamanho;  // andar na diagonal não é mais rápido
     dz /= tamanho;
 
-    p.x = std::clamp(p.x + dx * VELOCIDADE * dt, -LIMITE_ARENA, LIMITE_ARENA);
-    p.z = std::clamp(p.z + dz * VELOCIDADE * dt, -LIMITE_ARENA, LIMITE_ARENA);
+    p.x = std::clamp(p.x + dx * g_ajustes.velocidade * dt, -LIMITE_ARENA, LIMITE_ARENA);
+    p.z = std::clamp(p.z + dz * g_ajustes.velocidade * dt, -LIMITE_ARENA, LIMITE_ARENA);
 
     // vira pelo lado mais curto
     const float pi = 3.14159265f;
     const float falta = std::remainder(std::atan2(dx, dz) - p.angulo, 2.0f * pi);
-    p.angulo += std::clamp(falta, -GIRO * dt, GIRO * dt);
+    p.angulo += std::clamp(falta, -g_ajustes.giro * dt, g_ajustes.giro * dt);
 }
 
 // Anda em linha reta até o destino. Devolve true quando chega.
@@ -60,8 +85,8 @@ inline bool irPara(Personagem& p, const Ponto& destino, float dt) {
     const float falta = std::sqrt(dx * dx + dz * dz);
     if (falta < 0.05f) return true;
     // no último passo encurta o tempo, para não passar do ponto
-    mover(p, dx, dz, std::min(dt, falta / VELOCIDADE));
-    return falta <= VELOCIDADE * dt;
+    mover(p, dx, dz, std::min(dt, falta / g_ajustes.velocidade));
+    return falta <= g_ajustes.velocidade * dt;
 }
 
 inline void passarTempo(Personagem& p, float dt) {
@@ -81,17 +106,17 @@ inline bool saltar(Personagem& p, float dx, float dz) {
     if (p.recargaSalto > 0.0f || p.tempoImpulso > 0.0f) return false;
     const float tamanho = std::sqrt(dx * dx + dz * dz);
     if (tamanho > 0.001f) p.angulo = std::atan2(dx, dz);
-    iniciarImpulso(p, SALTO_DE_FAISCA, std::sin(p.angulo), std::cos(p.angulo));
-    p.recargaSalto = SALTO_DE_FAISCA.recarga;
-    p.invulneravel = TEMPO_INVULNERAVEL;
+    iniciarImpulso(p, g_ajustes.salto, std::sin(p.angulo), std::cos(p.angulo));
+    p.recargaSalto = g_ajustes.salto.recarga;
+    p.invulneravel = g_ajustes.invulneravel;
     return true;
 }
 
 // Recuo para trás, sem virar o boneco.
 inline bool recuar(Personagem& p) {
     if (p.recargaRecuo > 0.0f || p.tempoImpulso > 0.0f) return false;
-    iniciarImpulso(p, PASSO_APAGADO, -std::sin(p.angulo), -std::cos(p.angulo));
-    p.recargaRecuo = PASSO_APAGADO.recarga;
+    iniciarImpulso(p, g_ajustes.recuo, -std::sin(p.angulo), -std::cos(p.angulo));
+    p.recargaRecuo = g_ajustes.recuo.recarga;
     return true;
 }
 

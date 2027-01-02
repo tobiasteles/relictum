@@ -5,6 +5,9 @@
 
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include "../../comum/regras/movimento.h"
 #include "../render/renderizador.h"
 #include "passo_fixo.h"
@@ -23,6 +26,24 @@ bool g_temDestino = false;
 bool g_pediuSalto = false;  // teclas esperando o próximo passo da simulação
 bool g_pediuRecuo = false;
 
+// Lê tabelas/movimento.txt: a do projeto, se o jogo roda de build/Debug, ou a do pacote.
+void carregarAjustes() {
+    wchar_t exe[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    const auto pasta = std::filesystem::path(exe).parent_path();
+    for (const auto& caminho : { pasta / L"../../tabelas/movimento.txt",
+                                 pasta / L"tabelas/movimento.txt" }) {
+        std::ifstream arquivo(caminho, std::ios::binary);
+        if (!arquivo) continue;
+        std::ostringstream texto;
+        texto << arquivo.rdbuf();
+        g_ajustes = lerAjustes(Tabela::ler(texto.str()));
+        registrar("Tabela de movimento carregada");
+        return;
+    }
+    registrar("Tabela de movimento não encontrada; usando valores padrão");
+}
+
 LRESULT CALLBACK tratarMensagem(HWND janela, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_SIZE:
@@ -34,6 +55,7 @@ LRESULT CALLBACK tratarMensagem(HWND janela, UINT msg, WPARAM wp, LPARAM lp) {
         if (lp & (1 << 30)) return 0;  // tecla segurada: vale só o primeiro toque
         if (wp == VK_SHIFT) g_pediuSalto = true;
         if (wp == 'C') g_pediuRecuo = true;
+        if (wp == VK_F5) carregarAjustes();
         return 0;
     case WM_LBUTTONDOWN: {
         RECT area{};
@@ -133,6 +155,7 @@ private:
 int WINAPI wWinMain(HINSTANCE instancia, HINSTANCE, PWSTR, int mostrar) {
     SetProcessDPIAware();
     registrar("Relictum iniciado");
+    carregarAjustes();
     // o WIC usa COM; a guarda é criada antes do renderizador e destruída depois dele
     struct Com {
         HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);

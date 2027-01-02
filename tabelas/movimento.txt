@@ -1,0 +1,13 @@
+# Edite, salve e aperte F5 no jogo.
+velocidade = 5          # metros por segundo
+giro = 12               # radianos por segundo
+
+salto_distancia = 6
+salto_duracao = 0.18
+salto_recarga = 5
+
+recuo_distancia = 4
+recuo_duracao = 0.20
+recuo_recarga = 9
+
+invulneravel = 0.2      # segundos, só no salto
