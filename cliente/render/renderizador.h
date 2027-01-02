@@ -3,6 +3,8 @@
 #include <d3d9.h>
 #include <wrl/client.h>
 
+#include "../../comum/regras/movimento.h"
+
 #include "camera.h"
 #include "textura.h"
 
@@ -10,7 +12,8 @@ class Renderizador {
 public:
     bool iniciar(HWND janela, UINT largura, UINT altura);
     void redimensionar(UINT largura, UINT altura);
-    void desenhar(const Camera& camera, float x, float z, float angulo);
+    // marcador: destino do clique, ou nullptr
+    void desenhar(const Camera& camera, float x, float z, float angulo, const Ponto* marcador);
 
 private:
     bool recriar();

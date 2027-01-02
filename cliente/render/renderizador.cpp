@@ -189,6 +189,11 @@ bool Renderizador::criarCena() {
     adicionarBloco(cena, 0.44f, 0.0f, 0.52f, 1.1f, 1.0f, osso, 0.88f);       // lâmina
     triangulosBoneco_ = static_cast<UINT>((cena.size() - inicioBoneco) / 3);
 
+    // marcador do clique: losango rente ao chão
+    const float losango[4][3] = { { 0, 0.02f, 0.35f }, { 0.35f, 0.02f, 0 },
+                                  { 0, 0.02f, -0.35f }, { -0.35f, 0.02f, 0 } };
+    adicionarFace(cena, losango, 0, 1, 0, carga);
+
     const UINT bytes = static_cast<UINT>(cena.size() * sizeof(Vertice));
     if (FAILED(dispositivo_->CreateVertexBuffer(bytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED,
                                                 vertices_.GetAddressOf(), nullptr)))
@@ -230,7 +235,8 @@ bool Renderizador::recriar() {
     return true;
 }
 
-void Renderizador::desenhar(const Camera& camera, float x, float z, float angulo) {
+void Renderizador::desenhar(const Camera& camera, float x, float z, float angulo,
+                           const Ponto* marcador) {
     if (perdido_) {
         const HRESULT estado = dispositivo_->TestCooperativeLevel();
         if (estado == D3DERR_DEVICELOST) {  // ainda não dá para recuperar
@@ -269,6 +275,17 @@ void Renderizador::desenhar(const Camera& camera, float x, float z, float angulo
         dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST, 0, triangulosChao_);
         dispositivo_->SetTexture(0, ferro_.Get());
         dispositivo_->DrawPrimitive(D3DPT_TRIANGLELIST, triangulosChao_ * 3, triangulosParedes_);
+        if (marcador) {
+            mundo = rotacaoY(0.0f);
+            mundo.m[3][0] = marcador->x;
+            mundo.m[3][2] = marcador->z;
+            dispositivo_->SetVertexShaderConstantF(4, &mundo.m[0][0], 4);
+            dispositivo_->SetTexture(0, branco_.Get());
+            dispositivo_->DrawPrimitive(
+                D3DPT_TRIANGLELIST,
+                (triangulosChao_ + triangulosParedes_ + triangulosBoneco_) * 3, 2);
+        }
+
         // o boneco gira e depois vai para a posição dele
         mundo = rotacaoY(angulo);
         mundo.m[3][0] = x;

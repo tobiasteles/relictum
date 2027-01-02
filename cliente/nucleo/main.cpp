@@ -17,6 +17,11 @@ bool g_minimizada = false;
 Camera g_camera;
 bool g_girando = false;
 POINT g_mouse{};
+Ponto g_alvoCamera;  // onde o boneco foi desenhado no último quadro
+Ponto g_destino;
+bool g_temDestino = false;
+bool g_pediuSalto = false;  // teclas esperando o próximo passo da simulação
+bool g_pediuRecuo = false;
 
 LRESULT CALLBACK tratarMensagem(HWND janela, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
@@ -25,6 +30,26 @@ LRESULT CALLBACK tratarMensagem(HWND janela, UINT msg, WPARAM wp, LPARAM lp) {
         if (g_renderizador && !g_minimizada)
             g_renderizador->redimensionar(LOWORD(lp), HIWORD(lp));
         return 0;
+    case WM_KEYDOWN:
+        if (lp & (1 << 30)) return 0;  // tecla segurada: vale só o primeiro toque
+        if (wp == VK_SHIFT) g_pediuSalto = true;
+        if (wp == 'C') g_pediuRecuo = true;
+        return 0;
+    case WM_LBUTTONDOWN: {
+        RECT area{};
+        GetClientRect(janela, &area);
+        if (area.right <= 0 || area.bottom <= 0) return 0;
+        const float ndcX = 2.0f * GET_X_LPARAM(lp) / area.right - 1.0f;
+        const float ndcY = 1.0f - 2.0f * GET_Y_LPARAM(lp) / area.bottom;
+        float x, z;
+        if (g_camera.pontoNoChao(ndcX, ndcY, static_cast<float>(area.right) / area.bottom,
+                                 g_alvoCamera.x, g_alvoCamera.z, x, z)) {
+            g_destino = { std::clamp(x, -LIMITE_ARENA, LIMITE_ARENA),
+                          std::clamp(z, -LIMITE_ARENA, LIMITE_ARENA) };
+            g_temDestino = true;
+        }
+        return 0;
+    }
     case WM_RBUTTONDOWN:
         g_girando = true;
         g_mouse = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
@@ -157,13 +182,26 @@ int WINAPI wWinMain(HINSTANCE instancia, HINSTANCE, PWSTR, int mostrar) {
             lerDirecao(janela, dx, dz);
             while (relogio.consumir()) {
                 anterior = heroi;
-                mover(heroi, dx, dz, PassoFixo::PASSO);
+                passarTempo(heroi, PassoFixo::PASSO);
+                if (g_pediuSalto && saltar(heroi, dx, dz)) g_temDestino = false;
+                if (g_pediuRecuo && recuar(heroi)) g_temDestino = false;
+                g_pediuSalto = g_pediuRecuo = false;
+
+                if (andarImpulso(heroi, PassoFixo::PASSO)) continue;  // no impulso não anda
+                if (dx != 0.0f || dz != 0.0f) {
+                    g_temDestino = false;  // o teclado cancela o clique
+                    mover(heroi, dx, dz, PassoFixo::PASSO);
+                } else if (g_temDestino) {
+                    g_temDestino = !irPara(heroi, g_destino, PassoFixo::PASSO);
+                }
             }
             // desenha entre o passo anterior e o atual
             const float t = relogio.fracao();
-            renderizador.desenhar(g_camera, anterior.x + (heroi.x - anterior.x) * t,
-                                  anterior.z + (heroi.z - anterior.z) * t,
-                                  anterior.angulo + (heroi.angulo - anterior.angulo) * t);
+            g_alvoCamera = { anterior.x + (heroi.x - anterior.x) * t,
+                             anterior.z + (heroi.z - anterior.z) * t };
+            renderizador.desenhar(g_camera, g_alvoCamera.x, g_alvoCamera.z,
+                                  anterior.angulo + std::remainder(heroi.angulo - anterior.angulo, 6.2831853f) * t,
+                                  g_temDestino ? &g_destino : nullptr);
             medidor.contar(janela);
         }
     }

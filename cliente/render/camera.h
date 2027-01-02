@@ -35,22 +35,27 @@ public:
     void frente(float& x, float& z) const { x = -std::sin(giro_); z = std::cos(giro_); }
     void direita(float& x, float& z) const { x = std::cos(giro_); z = std::sin(giro_); }
 
-    Matriz visaoProjecao(float proporcao, float alvoX, float alvoZ) const {
-        const float alvoY = 1.0f;
-        const float afastamento[3] = { distancia_ * std::cos(inclinacao_) * std::sin(giro_),
-                                       distancia_ * std::sin(inclinacao_),
-                                       -distancia_ * std::cos(inclinacao_) * std::cos(giro_) };
-        const float olho[3] = { alvoX + afastamento[0], alvoY + afastamento[1],
-                                alvoZ + afastamento[2] };
+    // Ponto do chão sob o mouse; (ndcX, ndcY) vão de -1 a 1. False se apontar para o céu.
+    bool pontoNoChao(float ndcX, float ndcY, float proporcao, float alvoX, float alvoZ,
+                     float& x, float& z) const {
+        const Base b = base(alvoX, alvoZ);
+        const float metade = std::tan(0.5f);  // mesma abertura da projeção
+        float raio[3];
+        for (int i = 0; i < 3; ++i)
+            raio[i] = b.z[i] + b.x[i] * ndcX * metade * proporcao + b.y[i] * ndcY * metade;
+        if (raio[1] > -0.001f) return false;
+        const float t = -b.olho[1] / raio[1];
+        x = b.olho[0] + raio[0] * t;
+        z = b.olho[2] + raio[2] * t;
+        return true;
+    }
 
-        // eixos da câmera: z para frente, x para a direita, y para cima
-        float z[3] = { -afastamento[0], -afastamento[1], -afastamento[2] };
-        normalizar(z);
-        float x[3] = { z[2], 0.0f, -z[0] };
-        normalizar(x);
-        const float y[3] = { z[1] * x[2] - z[2] * x[1],
-                             z[2] * x[0] - z[0] * x[2],
-                             z[0] * x[1] - z[1] * x[0] };
+    Matriz visaoProjecao(float proporcao, float alvoX, float alvoZ) const {
+        const Base eixos = base(alvoX, alvoZ);
+        const float* olho = eixos.olho;
+        const float* x = eixos.x;
+        const float* y = eixos.y;
+        const float* z = eixos.z;
 
         const Matriz visao{ { { x[0], y[0], z[0], 0.0f },
                               { x[1], y[1], z[1], 0.0f },
@@ -67,6 +72,30 @@ public:
     }
 
 private:
+    struct Base {
+        float olho[3], x[3], y[3], z[3];
+    };
+
+    Base base(float alvoX, float alvoZ) const {
+        const float alvoY = 1.0f;
+        const float afastamento[3] = { distancia_ * std::cos(inclinacao_) * std::sin(giro_),
+                                       distancia_ * std::sin(inclinacao_),
+                                       -distancia_ * std::cos(inclinacao_) * std::cos(giro_) };
+        const float olho[3] = { alvoX + afastamento[0], alvoY + afastamento[1],
+                                alvoZ + afastamento[2] };
+
+        // eixos da câmera: z para frente, x para a direita, y para cima
+        float z[3] = { -afastamento[0], -afastamento[1], -afastamento[2] };
+        normalizar(z);
+        float x[3] = { z[2], 0.0f, -z[0] };
+        normalizar(x);
+        const float y[3] = { z[1] * x[2] - z[2] * x[1],
+                             z[2] * x[0] - z[0] * x[2],
+                             z[0] * x[1] - z[1] * x[0] };
+        return { { olho[0], olho[1], olho[2] }, { x[0], x[1], x[2] },
+                 { y[0], y[1], y[2] }, { z[0], z[1], z[2] } };
+    }
+
     static float escalar(const float* a, const float* b) {
         return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     }
